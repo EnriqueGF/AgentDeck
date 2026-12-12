@@ -87,7 +87,7 @@ func runCLI(cfg *Config, args []string) int {
 			if i >= 8 {
 				break
 			}
-			fmt.Printf("  %-6s %-10s %-12s %-40.40s %s\n", s.Tool, s.Account.Name, relTime(s.Updated), s.Title, s.Cwd)
+			fmt.Printf("  %-6s %-10s %-7s %-22.22s %-40.40s\n", s.Tool, s.Account.Name, relTime(s.Updated), s.Model, s.Title)
 		}
 		if len(args) > 1 {
 			for _, p := range cfg.Presets {

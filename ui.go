@@ -587,7 +587,7 @@ func (m *model) applyFilter() {
 		if m.toolFilter != "" && s.Tool != m.toolFilter {
 			continue
 		}
-		hay := strings.ToLower(s.Title + " " + s.Cwd + " " + s.Account.Name + " " + s.ID + " " + s.Tool + " " + s.LastPrompt + " " + s.Provider)
+		hay := strings.ToLower(s.Title + " " + s.Cwd + " " + s.Account.Name + " " + s.ID + " " + s.Tool + " " + s.LastPrompt + " " + s.Provider + " " + s.Model)
 		ok := true
 		for _, w := range words {
 			if !strings.Contains(hay, w) {
@@ -1027,6 +1027,9 @@ func (m model) viewSessions(h int) string {
 		titleW := lw - 5 - lipgloss.Width(when)
 		when = " " + when
 		sub := s.Account.Name + " · " + shortPath(s.Cwd)
+		if s.Model != "" {
+			sub = s.Account.Name + " · " + s.Model + " · " + shortPath(s.Cwd)
+		}
 		if i == m.sIdx {
 			st := lipgloss.NewStyle().Background(cSel).Width(lw)
 			l1 := st.Render(toolStyle(s.Tool).Background(cSel).Render(" "+t.Glyph+" ") +
@@ -1057,6 +1060,9 @@ func (m model) sessionDetail(w int) string {
 	b.WriteString(sBold.Render(wrap(s.Title, w)) + "\n\n")
 	field := func(label, val string) { b.WriteString(sLabel.Render(label) + val + "\n") }
 	field("Cuenta", sText.Render(s.Account.Name))
+	if s.Model != "" {
+		field("Modelo", sKey.Render(s.Model))
+	}
 	field("Perfil", sKey.Render(p.Name)+sDim.Render("  (p cambia)"))
 	field("Carpeta", sText.Render(trunc(s.Cwd, w-12)))
 	if s.Cwd != "" && !exists(s.Cwd) {

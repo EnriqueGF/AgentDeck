@@ -22,11 +22,38 @@ type Session struct {
 	Cwd        string
 	LastPrompt string
 	Provider   string
+	Model      string
 	Updated    time.Time
 	Path       string
 }
 
 const perAccountLimit = 250
+
+var modelKey = []byte(`"model":"`)
+
+// lastModel returns the last model named in a chunk of a session log,
+// without the provider prefix ("kimi-code/k3.1-pro" -> "k3.1-pro").
+// It scans backwards, so it costs almost nothing on long sessions.
+func lastModel(b []byte) string {
+	for end := len(b); end > 0; {
+		i := bytes.LastIndex(b[:end], modelKey)
+		if i < 0 {
+			return ""
+		}
+		end = i
+		rest := b[i+len(modelKey):]
+		j := bytes.IndexByte(rest, '"')
+		if j < 2 || j > 80 || rest[0] == '<' {
+			continue // "<synthetic>" and junk
+		}
+		name := string(rest[:j])
+		if k := strings.LastIndex(name, "/"); k >= 0 {
+			name = name[k+1:]
+		}
+		return name
+	}
+	return ""
+}
 
 func scanAllSessions(c *Config) []Session {
 	var mu sync.Mutex
@@ -204,7 +231,9 @@ func scanClaude(t *Tool, a Account) []Session {
 		}
 		h, _ := readHead(f.path, 128<<10)
 		eachLine(h, func(l []byte) bool { parse(l, true); return true })
-		eachLine(readTail(f.path, 512<<10), func(l []byte) bool { parse(l, false); return true })
+		tail := readTail(f.path, 512<<10)
+		eachLine(tail, func(l []byte) bool { parse(l, false); return true })
+		s.Model = lastModel(tail)
 		for _, cand := range []string{custom, ai, summary, firstPrompt} {
 			if s.Title == "" {
 				s.Title = cand
@@ -274,7 +303,11 @@ func scanCodex(t *Tool, a Account) []Session {
 			continue
 		}
 		s.Title = names[s.ID]
-		s.LastPrompt = codexLastPrompt(readTail(f.path, 256<<10))
+		tail := readTail(f.path, 256<<10)
+		s.LastPrompt = codexLastPrompt(tail)
+		if s.Model = lastModel(tail); s.Model == "" {
+			s.Model = lastModel(head)
+		}
 		if s.Title == "" {
 			s.Title = s.LastPrompt
 		}
@@ -343,6 +376,7 @@ func scanKimi(t *Tool, a Account) []Session {
 		if s.Cwd == "" {
 			s.Cwd = v.WorkDir
 		}
+		s.Model = lastModel(readTail(filepath.Join(v.Dir, "agents", "main", "wire.jsonl"), 128<<10))
 		s.Cwd = filepath.FromSlash(s.Cwd)
 		if s.Title == "" {
 			s.Title = s.LastPrompt
