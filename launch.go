@@ -70,6 +70,8 @@ func wtPath() string {
 	return ""
 }
 
+const deckWindow = "agentdeck"
+
 func psq(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 
 // toolArgs builds the argument list for the tool, yolo flags always included.
@@ -207,10 +209,12 @@ func launchExternal(script string, r LaunchReq) error {
 	}
 	var args []string
 	switch r.Mode {
+	// Tabs and splits all go to one dedicated window instead of whatever window
+	// was used last; split-pane without -H/-V lets Terminal pick the long side.
 	case "tab":
-		args = []string{"-w", "0", "new-tab"}
+		args = []string{"-w", deckWindow, "new-tab"}
 	case "split":
-		args = []string{"-w", "0", "split-pane", "-V"}
+		args = []string{"-w", deckWindow, "split-pane"}
 	default:
 		args = []string{"-w", "new", "new-tab"}
 	}

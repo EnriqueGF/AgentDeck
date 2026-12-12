@@ -95,3 +95,32 @@ func TestClicks(t *testing.T) {
 		t.Fatalf("double click did not activate: %v", m.(model).cfg.Active)
 	}
 }
+
+// Every button in the Ventanas panel is hit where it is drawn (no window is touched).
+func TestWindowButtonsGeometry(t *testing.T) {
+	var m tea.Model = newModel(loadConfig())
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 150, Height: 40})
+	m, _ = m.Update(winsMsg([]Win{{HWND: 1, Title: titleMark + "fake", Ours: true, Rect: RECT{0, 0, 800, 600}}}))
+	m, _ = m.Update(keyMsg("4"))
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	want := map[string]string{"◧ Izquierda": "left", "↘ Cuarto": "br", "✕ Cerrar": "close", "▕⅓ Der": "right3",
+		"ancho +": "w+", "▦ Mosaico": "tile", "⤢ Traer": "focus"}
+	for label, action := range want {
+		found := false
+		for y, l := range lines {
+			r := []rune(l)
+			lr := []rune(label)
+			for x := m.(model).leftWidth(); x+len(lr) <= len(r); x++ {
+				if string(r[x:x+len(lr)]) == label {
+					found = true
+					if got := m.(model).windowButtonAt(x+1, y); got != action {
+						t.Errorf("%s at (%d,%d): got %q want %q", label, x, y, got, action)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s not drawn", label)
+		}
+	}
+}

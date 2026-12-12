@@ -35,6 +35,7 @@ func copyClipboard(s string) error {
 }
 
 func main() {
+	enableDPIAwareness()
 	cfg := loadConfig()
 	_ = cfg.save()
 	cleanOldScripts()
@@ -126,7 +127,7 @@ func runCLI(cfg *Config, args []string) int {
 		}
 		cwd, _ := os.Getwd()
 		r := LaunchReq{Preset: *p, Account: cfg.activeAccount(p.Tool), Kind: kind, Cwd: cwd,
-			Mode: "window", Admin: !cfg.NoAdmin || p.Admin, Title: p.Name}
+			Mode: "window", Admin: !cfg.NoAdmin || p.Admin, Title: titleMark + p.Name}
 		script, err := buildScript(cfg, r)
 		if err == nil {
 			err = launchExternal(script, r)

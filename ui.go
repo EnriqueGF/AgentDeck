@@ -21,9 +21,10 @@ const (
 	tLaunch tabID = iota
 	tSessions
 	tAccounts
+	tWindows
 )
 
-var tabNames = []string{"Lanzar", "Sesiones", "Cuentas"}
+var tabNames = []string{"Lanzar", "Sesiones", "Cuentas", "Ventanas"}
 
 type modalKind int
 
@@ -32,6 +33,7 @@ const (
 	mDir
 	mNewAccount
 	mConfirmDelete
+	mConfirmClose
 	mHelp
 )
 
@@ -84,6 +86,13 @@ type model struct {
 	lastClickTab tabID
 	lastClickIdx int
 	lastClickAt  time.Time
+
+	// Ventanas
+	wins       []Win
+	wIdx       int
+	launches   map[string]LaunchRecord
+	closeHWND  uintptr
+	closeTitle string
 }
 
 func newModel(c *Config) model {
@@ -102,11 +111,12 @@ func newModel(c *Config) model {
 	sp.Spinner = spinner.MiniDot
 	sp.Style = lipgloss.NewStyle().Foreground(cAccent)
 	return model{cfg: c, filter: f, input: in, spin: sp, loading: true,
-		adminFlip: map[string]bool{}, presetPick: map[string]int{}, statuses: map[string]AccountStatus{}}
+		adminFlip: map[string]bool{}, presetPick: map[string]int{}, statuses: map[string]AccountStatus{},
+		launches: loadLaunches()}
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(m.spin.Tick, m.scanCmd(), m.statusCmd())
+	return tea.Batch(m.spin.Tick, m.scanCmd(), m.statusCmd(), listWinsCmd(), winTick())
 }
 
 func (m model) scanCmd() tea.Cmd {
@@ -169,6 +179,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clearToastMsg:
 		m.toast = ""
 		return m, nil
+	case winsMsg:
+		m.setWins(msg)
+		return m, nil
+	case winTickMsg:
+		if m.tab == tWindows && m.modal == mNone {
+			return m, tea.Batch(winTick(), listWinsCmd())
+		}
+		return m, winTick()
 	case tea.MouseMsg:
 		if msg.Action != tea.MouseActionPress {
 			return m, nil
@@ -211,6 +229,8 @@ func (m *model) move(d int) {
 		m.sIdx = clamp(m.sIdx+d, 0, len(m.shown)-1)
 	case tAccounts:
 		m.aIdx = clamp(m.aIdx+d, 0, len(m.cfg.Accounts)-1)
+	case tWindows:
+		m.wIdx = clamp(m.wIdx+d, 0, len(m.wins)-1)
 	}
 }
 
@@ -220,14 +240,14 @@ func (m model) updateKeys(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "q":
 		return m, tea.Quit
 	case "tab":
-		m.tab = (m.tab + 1) % 3
-		return m, nil
+		m.tab = (m.tab + 1) % tabID(len(tabNames))
+		return m, m.onTab()
 	case "shift+tab":
-		m.tab = (m.tab + 2) % 3
-		return m, nil
-	case "1", "2", "3":
+		m.tab = (m.tab + tabID(len(tabNames)) - 1) % tabID(len(tabNames))
+		return m, m.onTab()
+	case "1", "2", "3", "4":
 		m.tab = tabID(key[0] - '1')
-		return m, nil
+		return m, m.onTab()
 	case "up", "k":
 		m.move(-1)
 		return m, nil
@@ -294,8 +314,18 @@ func (m model) updateKeys(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keysSessions(key)
 	case tAccounts:
 		return m.keysAccounts(key)
+	case tWindows:
+		return m.keysWindows(key)
 	}
 	return m, nil
+}
+
+// onTab refreshes what the new tab shows.
+func (m model) onTab() tea.Cmd {
+	if m.tab == tWindows {
+		return listWinsCmd()
+	}
+	return nil
 }
 
 func (m model) keysLaunch(key string) (tea.Model, tea.Cmd) {
@@ -452,6 +482,14 @@ func (m model) updateModal(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.modal {
 	case mHelp:
 		m.modal = mNone
+		return m, nil
+	case mConfirmClose:
+		m.modal = mNone
+		if key == "y" || key == "s" {
+			closeWindow(m.closeHWND)
+			return m, tea.Batch(tea.Tick(300*time.Millisecond, func(time.Time) tea.Msg { return winsMsg(listWindows()) }),
+				m.say("cerrando "+strings.TrimPrefix(m.closeTitle, titleMark), false))
+		}
 		return m, nil
 	case mConfirmDelete:
 		if key == "y" || key == "s" {
@@ -684,6 +722,7 @@ func (m *model) launch(p Preset, kind LaunchKind, sess *Session, acc *Account) t
 	if admin && mode == "here" {
 		mode = "window"
 	}
+	title = titleMark + title
 	r := LaunchReq{Preset: p, Account: a, Kind: kind, Cwd: cwd, Mode: mode, Admin: admin, Title: title}
 	if sess != nil {
 		r.Session = sess.ID
@@ -702,6 +741,8 @@ func (m *model) launch(p Preset, kind LaunchKind, sess *Session, acc *Account) t
 	if err := launchExternal(script, r); err != nil {
 		return m.say("no se pudo abrir: "+err.Error(), true)
 	}
+	m.launches[title] = LaunchRecord{Title: title, Tool: p.Tool, Account: a.Name, Cwd: cwd, At: time.Now()}
+	saveLaunches(m.launches)
 	verb := map[LaunchKind]string{LaunchNew: "abierto", LaunchContinue: "continuando", LaunchPick: "selector abierto",
 		LaunchResume: "restaurando", LaunchLogin: "login abierto"}[kind]
 	return m.say(fmt.Sprintf("%s %s  ·  %s", t.Glyph, verb, title), false)
@@ -724,6 +765,8 @@ func (m model) View() string {
 		body = m.viewSessions(bodyH)
 	case tAccounts:
 		body = m.viewAccounts(bodyH)
+	case tWindows:
+		body = m.viewWindows(bodyH)
 	}
 	body = lipgloss.NewStyle().Height(bodyH).MaxHeight(bodyH).Render(body)
 	screen := lipgloss.JoinVertical(lipgloss.Left, header, body, footer)
@@ -792,6 +835,8 @@ func (m model) footerSegments() []segment {
 		}
 	case tAccounts:
 		hints = [][3]string{{"⏎", "usar", "enter"}, {"n", "nueva cuenta", "n"}, {"i", "login", "i"}, {"x", "quitar", "x"}, {"e", "carpeta", "e"}, {"s", "estado", "s"}}
+	case tWindows:
+		hints = [][3]string{{"⏎", "traer", "enter"}, {"x", "cerrar", "x"}, {"n", "minimizar", "n"}, {"z", "maximizar", "z"}, {"t", "mosaico", "t"}, {"c", "cascada", "c"}}
 	}
 	hints = append(hints, [3]string{"d", "carpeta", "d"}, [3]string{"m", "modo", "m"}, [3]string{"?", "ayuda", "?"}, [3]string{"q", "salir", "q"})
 	segs := []segment{{" ", ""}}
@@ -1185,6 +1230,11 @@ func (m model) overlayBox() string {
 	switch m.modal {
 	case mHelp:
 		box = sPanelFocus.Width(bw).Render(helpText())
+	case mConfirmClose:
+		box = sPanelFocus.BorderForeground(cErr).Width(bw).Render(
+			sBold.Render("¿Cerrar «"+trunc(strings.TrimPrefix(m.closeTitle, titleMark), bw-14)+"»?") + "\n\n" +
+				sMuted.Render(wrap("Se cierran sus pestañas y los agentes que estén corriendo en ellas. Si tiene varias, Windows Terminal te pedirá confirmación.", bw-4)) + "\n\n" +
+				sKey.Render("y") + " sí    " + sKey.Render("cualquier otra") + " no")
 	case mConfirmDelete:
 		a := m.cfg.Accounts[m.aIdx]
 		box = sPanelFocus.BorderForeground(cErr).Width(bw).Render(
@@ -1228,7 +1278,7 @@ func helpText() string {
 		sLogo.Render("◆ AgentDeck") + sMuted.Render("  — todos tus agentes, sin permisos, en un sitio"),
 		"",
 		sBold.Render("General"),
-		k("1 2 3 / Tab", "cambiar de pestaña"),
+		k("1-4 / Tab", "cambiar de pestaña"),
 		k("d", "carpeta de trabajo (Tab completa, ↑↓ recientes)"),
 		k("m", "dónde abrir: ventana · pestaña · panel dividido · aquí"),
 		k("o / R", "editar config.json / recargarla"),
@@ -1245,6 +1295,12 @@ func helpText() string {
 		k("/  t", "buscar · filtrar por herramienta"),
 		k("⏎  p", "restaurar (en su carpeta y cuenta) · cambiar perfil"),
 		k("e  y", "abrir su carpeta · copiar id"),
+		"",
+		sBold.Render("Ventanas"),
+		k("⏎ x n z", "traer · cerrar · minimizar · maximizar"),
+		k("⇧+flechas", "mitades (izquierda, derecha, arriba, abajo)"),
+		k("Ctrl/Alt", "+flechas: mover / cambiar tamaño"),
+		k("t  c", "mosaico · cascada con todas las de AgentDeck"),
 		"",
 		sBold.Render("Cuentas"),
 		k("⏎ n i", "activar · crear y loguear · volver a loguear"),

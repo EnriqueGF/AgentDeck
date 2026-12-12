@@ -64,19 +64,24 @@ func (m model) click(x, y int) (tea.Model, tea.Cmd) {
 			return m.Update(keyMsg(k))
 		}
 		return m, nil
+	case m.tab == tWindows && x >= m.leftWidth() && y > bodyTop && y < bodyTop+bodyH-1:
+		return m.clickWindowPanel(x, y)
 	case y < listTop || y >= bodyTop+bodyH-1 || x >= m.leftWidth():
 		return m, nil
 	}
 
 	idx := -1
 	switch m.tab {
-	case tLaunch, tAccounts:
+	case tLaunch, tAccounts, tWindows:
 		var rows []listRow
 		var sel int
-		if m.tab == tLaunch {
+		switch m.tab {
+		case tLaunch:
 			rows, sel = m.launchRows()
-		} else {
+		case tAccounts:
 			rows, sel = m.accountRows()
+		default:
+			rows, sel = m.windowRows()
 		}
 		a, b := window(len(rows), sel, bodyH-3)
 		if r := a + (y - listTop); r >= a && r < b {
@@ -111,6 +116,8 @@ func (m model) click(x, y int) (tea.Model, tea.Cmd) {
 		m.sIdx = idx
 	case tAccounts:
 		m.aIdx = idx
+	case tWindows:
+		m.wIdx = idx
 	}
 	if double {
 		m.lastClickAt = time.Time{}
@@ -128,7 +135,7 @@ func (m model) clickModal(x, y int) (tea.Model, tea.Cmd) {
 	case mHelp:
 		m.modal = mNone
 		return m, nil
-	case mConfirmDelete:
+	case mConfirmDelete, mConfirmClose:
 		if !inside {
 			m.modal = mNone
 		}
