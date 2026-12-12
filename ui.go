@@ -268,6 +268,13 @@ func (m model) updateKeys(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.cfg.NoAdmin {
 			return m, m.say("admin global desactivado: solo los perfiles marcados se elevan", false)
 		}
+		if !isElevated() {
+			// Reopen elevated so every terminal inherits it, instead of one UAC per launch.
+			if err := relaunchElevated(); err == nil {
+				return m, tea.Quit
+			}
+			return m, m.say("admin activado; sin elevar AgentDeck, cada terminal pedirá UAC", false)
+		}
 		return m, m.say("todos los terminales se abrirán como administrador", false)
 	case "o":
 		_ = m.cfg.save()
@@ -754,6 +761,9 @@ func (m model) headerSegments() []segment {
 			adm += " (UAC)"
 		}
 		right = append(right, segment{sChip.Foreground(cWarn).Render(adm), "A"}, segment{" ", ""})
+	} else {
+		// always visible, so admin can be switched back on with a click
+		right = append(right, segment{sChip.Foreground(cDim).Render("○ Sin admin"), "A"}, segment{" ", ""})
 	}
 	right = append(right,
 		segment{sChip.Render("▣ " + trunc(m.cfg.Cwd, max(12, m.w/3))), "d"}, segment{" ", ""},
