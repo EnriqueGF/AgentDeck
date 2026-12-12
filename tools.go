@@ -72,7 +72,7 @@ var tools = []Tool{
 		LoginArgs:    []string{"login"},
 	},
 	{
-		ID: "gemini", Name: "Gemini CLI", Color: "#4C8DF6", Glyph: "✦",
+		ID: "gemini", Name: "Gemini CLI (npm)", Color: "#7FA8F8", Glyph: "✧",
 		Bin: "gemini", BinPaths: []string{"~/AppData/Roaming/npm/gemini.cmd"},
 		Yolo:        []string{"--yolo"},
 		HomeEnv:     []string{"GEMINI_CLI_HOME"},
@@ -84,7 +84,7 @@ var tools = []Tool{
 		LoginHint:    "Gemini pide el login al arrancar: elige 'Login with Google'.",
 	},
 	{
-		ID: "agy", Name: "Antigravity (agy)", Color: "#F2B233", Glyph: "▲",
+		ID: "agy", Name: "Gemini · Antigravity", Color: "#4C8DF6", Glyph: "✦",
 		Bin: "agy", BinPaths: []string{"~/AppData/Local/agy/bin/agy.exe"},
 		Yolo:        []string{"--dangerously-skip-permissions"},
 		HomeEnv:     []string{"USERPROFILE", "HOME"},

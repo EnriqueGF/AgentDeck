@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"time"
 	"strings"
 )
 
@@ -74,6 +76,19 @@ func accountStatus(t *Tool, a Account) AccountStatus {
 			st.Identity = v.Active
 		}
 		return st
+	case "agy":
+		// agy keeps its token outside plain files; its log names the signed-in account.
+		logs, _ := filepath.Glob(filepath.Join(h, ".gemini", "antigravity-cli", "log", "*.log"))
+		sort.Slice(logs, func(i, j int) bool { return modTime(logs[i]).After(modTime(logs[j])) })
+		for i, p := range logs {
+			if i >= 6 {
+				break
+			}
+			if m := agyAuthRe.FindAllSubmatch(readTail(p, 2<<20), -1); len(m) > 0 {
+				return AccountStatus{LoggedIn: true, Identity: string(m[len(m)-1][1])}
+			}
+		}
+		return AccountStatus{Unknown: true}
 	case "opencode":
 		p := filepath.Join(h, "opencode", "auth.json")
 		if a.Home != "" {
@@ -92,7 +107,16 @@ func accountStatus(t *Tool, a Account) AccountStatus {
 	return AccountStatus{Unknown: true}
 }
 
-var emailRe = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+var agyAuthRe = regexp.MustCompile(`authenticated successfully as (\S+@\S+)`)
+
+func modTime(p string) time.Time {
+	if fi, err := os.Stat(p); err == nil {
+		return fi.ModTime()
+	}
+	return time.Time{}
+}
+
+var emailRe =regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
 
 func kimiIdentity(p string) string {
 	b, _ := readHead(p, 64<<10)

@@ -1244,8 +1244,8 @@ func helpText() string {
 		k("⏎ n i", "activar · crear y loguear · volver a loguear"),
 		k("x  e", "quitar de la lista · abrir carpeta"),
 		"",
-		sDim.Render("Siempre se lanza con: claude/agy --dangerously-skip-permissions,"),
-		sDim.Render("codex/gemini --yolo, kimi --auto, opencode permission=allow."),
+		sDim.Render("Siempre se lanza con: claude y Gemini (agy) --dangerously-skip-permissions,"),
+		sDim.Render("codex --yolo, kimi --auto, opencode permission=allow."),
 		sDim.Render("Config: " + configPath()),
 	}, "\n")
 }

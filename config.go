@@ -43,6 +43,38 @@ type Config struct {
 	Hidden     []string          `json:"hidden,omitempty"` // account folders he removed from the list
 	// NoAdmin turns off the default: every terminal opens elevated.
 	NoAdmin bool `json:"no_admin,omitempty"`
+	Version int  `json:"version"`
+}
+
+const configVersion = 2
+
+// migrate updates configs saved by older versions.
+func (c *Config) migrate() {
+	if c.Version < 2 {
+		// v2: "Gemini" is Antigravity (agy), not the npm gemini CLI.
+		out := c.Presets[:0]
+		for _, p := range c.Presets {
+			if p.ID == "gemini" && p.Tool == "gemini" {
+				continue
+			}
+			if p.ID == "agy" && p.Name == "Antigravity (agy)" {
+				p.Name = "Gemini (agy)"
+				p.Desc = "Antigravity · agy --dangerously-skip-permissions, con la cuenta activa"
+			}
+			out = append(out, p)
+		}
+		c.Presets = out
+	}
+	c.Version = configVersion
+}
+
+func (c *Config) toolHasPreset(tool string) bool {
+	for _, p := range c.Presets {
+		if p.Tool == tool {
+			return true
+		}
+	}
+	return false
 }
 
 const defaultAccount = "principal"
@@ -99,8 +131,7 @@ func defaultPresets() []Preset {
 			Pre:      []string{`& 'D:\AI\llama-qwen4\start-qwen4-server.ps1' -Port 8085 -Preset iq4`},
 			IgnoreAccount: true, Provider: "qwen4local"},
 		{ID: "kimi", Name: "Kimi Code", Tool: "kimi", Desc: "Modo Never Ask (--auto), con la cuenta activa"},
-		{ID: "gemini", Name: "Gemini CLI", Tool: "gemini", Desc: "YOLO, con la cuenta activa"},
-		{ID: "agy", Name: "Antigravity (agy)", Tool: "agy", Desc: "Sin permisos, con la cuenta activa"},
+		{ID: "agy", Name: "Gemini (agy)", Tool: "agy", Desc: "Antigravity · agy --dangerously-skip-permissions, con la cuenta activa"},
 		{ID: "opencode", Name: "OpenCode", Tool: "opencode", Desc: "permission=allow, con la cuenta activa"},
 	}
 }
@@ -112,7 +143,9 @@ func loadConfig() *Config {
 	}
 	if len(c.Presets) == 0 {
 		c.Presets = defaultPresets()
+		c.Version = configVersion
 	}
+	c.migrate()
 	if c.Active == nil {
 		c.Active = map[string]string{}
 	}
@@ -189,6 +222,14 @@ func (c *Config) ensureAccounts() {
 			}
 		}
 	}
+	// Only tools he has a profile for show up in the account list.
+	kept := c.Accounts[:0]
+	for _, a := range c.Accounts {
+		if c.toolHasPreset(a.Tool) {
+			kept = append(kept, a)
+		}
+	}
+	c.Accounts = kept
 	sort.SliceStable(c.Accounts, func(i, j int) bool {
 		return toolIndex(c.Accounts[i].Tool) < toolIndex(c.Accounts[j].Tool)
 	})

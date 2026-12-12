@@ -1,10 +1,10 @@
 # ◆ AgentDeck
 
-Un lanzador de terminal para todos tus agentes de código (Claude Code, Codex, Kimi Code, Gemini CLI, Antigravity `agy` y OpenCode), hecho en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea). Funciona en Windows.
+Un lanzador de terminal para todos tus agentes de código (Claude Code, Codex, Kimi Code, Gemini (Antigravity `agy`) y OpenCode), hecho en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea). Funciona en Windows.
 
 - **Sin permisos, siempre.** Cada agente arranca con su modo sin confirmaciones:
-  - `--dangerously-skip-permissions` en Claude y agy
-  - `--yolo` en Codex y Gemini
+  - `--dangerously-skip-permissions` en Claude y Gemini (agy)
+  - `--yolo` en Codex
   - `--auto` en Kimi
   - `permission=allow` en OpenCode
 - **Perfiles.** Un mismo agente con distintos proveedores o modelos, por ejemplo Codex con perfiles de `config.toml` o Claude apuntando a otra API. Las claves API se leen de tus variables de usuario de Windows al lanzar y nunca se escriben en disco.
